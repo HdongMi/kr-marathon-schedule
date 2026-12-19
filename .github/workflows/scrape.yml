@@ -1,0 +1,45 @@
+name: Scrape Marathon Data
+
+on:
+  schedule:
+    - cron: '17 18 * * *'   # 매일 새벽 3시 17분 (KST) — UTC 18:17
+  workflow_dispatch:          # Actions 탭에서 수동 실행
+
+concurrency:
+  group: scrape
+  cancel-in-progress: false
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run scraper
+        run: python scrap.py
+
+      - name: Commit and push if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add marathon_data/
+          if git diff --cached --quiet; then
+            echo "변경 없음"
+          else
+            git commit -m "data: 대회 일정 갱신 $(TZ=Asia/Seoul date +'%Y-%m-%d')"
+            git push
+          fi

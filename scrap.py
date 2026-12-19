@@ -1,0 +1,265 @@
+import requests
+import json
+import os
+import re
+import argparse
+
+from bs4 import BeautifulSoup
+from datetime import datetime
+
+# 현재 연도와 다음 연도를 동적으로 수집 (하드코딩 금지 — 연말/연초에 자동 롤오버)
+_CURRENT_YEAR = datetime.now().year
+TARGET_YEARS = [str(_CURRENT_YEAR), str(_CURRENT_YEAR + 1)]
+
+
+def fetch_html(url, year):
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36"
+    }
+    form_data = {
+        "syear_key": year,
+    }
+    response = requests.post(url, headers=headers, data=form_data)
+    response.encoding = response.apparent_encoding
+    return BeautifulSoup(response.text, "html.parser")
+
+def parse_table(soup):
+    tables = soup.find_all("table", {
+        "width": "600",
+        "border": "0",
+        "bordercolor": "#000000",
+        "cellpadding": "3",
+        "cellspacing": "0"
+    })
+    
+    return tables[1] if len(tables) > 1 else None
+
+def extract_marathon_data(rows, year):
+    marathon_data = []
+
+    for row in rows:
+        try:
+            cols = row.find_all("td")
+            if len(cols) < 4:
+                continue
+
+            fonts = cols[0].find_all("font")
+            if not fonts:
+                continue
+            date = fonts[0].text.strip() if len(fonts) > 0 else None
+            if not date:
+                continue
+            parts = date.split("/")
+            month = int(parts[0]) if len(parts) > 0 and parts[0].isdigit() else None
+            day = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else None
+            day_of_week = fonts[1].text.strip("()") if len(fonts) > 1 else None
+
+            event_name_link = cols[1].find("a")
+            event_name = event_name_link.text.strip() if event_name_link else None
+            if not event_name:
+                continue
+
+            event_id = None
+            if event_name_link and event_name_link.get("href"):
+                href = event_name_link.get("href")
+                match = re.search(r"'view\.php\?no=(\d+)'", href)
+                if match:
+                    event_id = match.group(1)
+
+            name_fonts = cols[1].find_all("font")
+            tags_text = name_fonts[1].text.strip() if len(name_fonts) > 1 else ""
+            tags = [tag.strip() for tag in tags_text.split(",")] if tags_text else []
+
+            location_div = cols[2].find("div")
+            location = location_div.text.strip() if location_div else ""
+
+            organizer_el = cols[3].find("div", align="right")
+            organizer_div = organizer_el.text.strip() if organizer_el else ""
+
+            if "☎" in organizer_div:
+                organizer_text, phone = organizer_div.split("☎", 1)
+                phone = phone.strip()
+            else:
+                organizer_text = organizer_div.strip()
+                phone = None
+
+            organizer = [org.strip() for org in organizer_text.split(",")] if organizer_text else []
+
+            homepage = None
+            home_img = cols[3].find("img", src=lambda s: s and "home.gif" in s)
+            if home_img and home_img.parent and home_img.parent.name == "a":
+                href = home_img.parent.get("href", "")
+                if href and not href.startswith("javascript:"):
+                    homepage = href
+
+            email = None
+            email_img = cols[3].find("img", src=lambda s: s and "email.gif" in s)
+            if email_img and email_img.parent and email_img.parent.name == "a":
+                href = email_img.parent.get("href", "")
+                mail_match = re.search(r"mail_url=([^'\"&]+)", href)
+                if mail_match:
+                    email = mail_match.group(1)
+
+            data = {
+                "year": year,
+                "date": date,
+                "month": month,
+                "day": day,
+                "day_of_week": day_of_week,
+                "event_name": event_name,
+                "tags": tags,
+                "location": location,
+                "organizer": organizer,
+                "phone": phone
+            }
+            if event_id:
+                data["event_id"] = event_id
+            if homepage:
+                data["homepage"] = homepage
+            if email:
+                data["email"] = email
+
+            marathon_data.append(data)
+        except Exception as e:
+            # 한 행의 파싱 실패가 해당 연도 전체 수집을 중단시키지 않도록 격리
+            print(f"행 파싱 실패, 건너뜀: {e}")
+            continue
+
+    return marathon_data
+
+def fetch_detail_data(event_id, headers):
+    """상세 페이지에서 GPS 좌표, 지도주소, 지역 추출"""
+    url = f"http://www.roadrun.co.kr/schedule/view.php?no={event_id}"
+    try:
+        import time
+        time.sleep(0.5)
+        response = requests.get(url, headers=headers, verify=False, timeout=10)
+        response.encoding = response.apparent_encoding
+        soup = BeautifulSoup(response.text, "html.parser")
+
+        detail = {}
+
+        # 테이블에서 상세 정보 추출
+        for table in soup.find_all("table"):
+            for row in table.find_all("tr"):
+                cells = row.find_all("td")
+                if len(cells) >= 2:
+                    header = cells[0].get_text(strip=True)
+                    value = cells[1].get_text(strip=True)
+                    if "대표자" in header:
+                        detail["representative"] = value
+                    elif "대회일시" in header:
+                        time_match = re.search(r"출발시간[:\s]*([\d:]+)", value)
+                        if time_match:
+                            detail["start_time"] = time_match.group(1)
+                    elif "접수기간" in header:
+                        detail["registration_period"] = value
+                    elif "대회지역" in header:
+                        detail["region"] = value
+                    elif "대회장소" in header:
+                        # 실제 대회 장소(예: "신정교하부육상트랙구장"). 이전엔 빈 "대회장" 헤더를 읽어 항상 누락됐음
+                        if value:
+                            detail["venue_detail"] = value
+                    elif "기타소개" in header:
+                        detail["description"] = value
+
+        # GPS 좌표 및 지도 주소 추출 (Naver Maps JS)
+        scripts = soup.find_all("script")
+        for script in scripts:
+            text = script.string or ""
+            coord_match = re.search(r"naver\.maps\.LatLng\(\s*([\d.]+)\s*,\s*([\d.]+)\s*\)", text)
+            if coord_match:
+                detail["latitude"] = float(coord_match.group(1))
+                detail["longitude"] = float(coord_match.group(2))
+
+            if "contentString" in text:
+                parts = re.findall(r"'([^']*)'", text[text.index("contentString"):text.index(".join")] if ".join" in text else "")
+                addr_text = re.sub(r"<[^>]+>", "", "".join(parts)).strip()
+                if addr_text:
+                    detail["map_address"] = addr_text
+
+        return detail
+    except Exception as e:
+        print(f"Error fetching detail for event {event_id}: {e}")
+        return {}
+
+
+# 새로 모은 대회 수가 기존의 이 비율보다 적으면 저장하지 않는다 (사이트 오류로 빈 데이터가 덮어쓰는 것 방지)
+MIN_KEEP_RATIO = 0.5
+SAVE_FOLDER = "marathon_data"
+LATEST_FILE = os.path.join(SAVE_FOLDER, "latest-marathon-schedule.json")
+
+
+def _write(path, data):
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=4)
+
+
+def save_json(data):
+    """latest 파일과 연도별 latest 파일만 쓴다 (날짜별 스냅샷은 저장소가 커져서 남기지 않음)"""
+    os.makedirs(SAVE_FOLDER, exist_ok=True)
+
+    if os.path.exists(LATEST_FILE):
+        try:
+            with open(LATEST_FILE, encoding="utf-8") as f:
+                prev_count = len(json.load(f))
+        except Exception:
+            prev_count = 0
+        if prev_count and len(data) < prev_count * MIN_KEEP_RATIO:
+            print(f"수집 결과가 너무 적어 저장하지 않습니다: {len(data)}개 (기존 {prev_count}개)")
+            return False
+
+    _write(LATEST_FILE, data)
+
+    year_groups = {}
+    for event in data:
+        year_groups.setdefault(event.get("year"), []).append(event)
+    for year, year_data in year_groups.items():
+        _write(os.path.join(SAVE_FOLDER, f"{year}_latest-marathon-schedule.json"), year_data)
+    return True
+
+def main():
+    parser = argparse.ArgumentParser(description="마라톤 대회 일정 크롤러")
+    parser.add_argument("--no-detail", action="store_true",
+                        help="상세 페이지 크롤링을 건너뛰고 리스트 페이지만 수집")
+    args = parser.parse_args()
+
+    url = "http://www.roadrun.co.kr/schedule/list.php"
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36"
+    }
+    all_marathon_data = []
+
+    for year in TARGET_YEARS:
+        soup = fetch_html(url, year)
+        table = parse_table(soup)
+
+        if not table:
+            print(f"{year}년 테이블을 찾을 수 없습니다.")
+            continue
+
+        rows = table.find_all("tr")
+        year_data = extract_marathon_data(rows, year)
+        all_marathon_data.extend(year_data)
+        print(f"{year}년: {len(year_data)}개 대회 수집")
+
+    if not args.no_detail:
+        print("상세 페이지 크롤링 시작...")
+        for i, event in enumerate(all_marathon_data):
+            event_id = event.get("event_id")
+            if event_id:
+                detail = fetch_detail_data(event_id, headers)
+                event.update(detail)
+                if (i + 1) % 10 == 0:
+                    print(f"  {i + 1}/{len(all_marathon_data)} 처리 완료")
+        print("상세 페이지 크롤링 완료")
+
+    if all_marathon_data:
+        all_marathon_data.sort(key=lambda x: (x["year"], x["month"], x["day"]))
+        if save_json(all_marathon_data):
+            print(f"총 {len(all_marathon_data)}개 대회 저장 완료")
+    else:
+        print("수집된 대회가 없어 기존 데이터를 유지합니다")
+
+if __name__ == "__main__":
+    main()
