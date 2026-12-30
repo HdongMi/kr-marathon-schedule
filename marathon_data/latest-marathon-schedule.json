@@ -18624,33 +18624,6 @@
         "month": 2,
         "day": 28,
         "day_of_week": "일",
-        "event_name": "2027 이순신 기부런 페스타",
-        "tags": [
-            "10km",
-            "5km",
-            "걷기"
-        ],
-        "location": "충남 현충사",
-        "organizer": [
-            "주식회사 오소컴퍼니"
-        ],
-        "phone": "010-4985-5878",
-        "event_id": "42077",
-        "homepage": "http://asanrun.imweb.me",
-        "email": "doc333@naver.com",
-        "representative": "변현주",
-        "start_time": ":",
-        "region": "충남",
-        "venue_detail": "충남 현충사",
-        "registration_period": "2026년12월29일~2027년2월10일",
-        "description": "2027년 2월 28일 아산 현충사에서 열리는 이순신 기부런 페스타! 10km, 5km 달리기와 3km 걷기를 통해 건강과 나눔의 가치를 함께 실천해 보세요."
-    },
-    {
-        "year": "2027",
-        "date": "2/28",
-        "month": 2,
-        "day": 28,
-        "day_of_week": "일",
         "event_name": "2027 정읍동학마라톤",
         "tags": [
             "풀",
@@ -20494,6 +20467,31 @@
     },
     {
         "year": "2027",
+        "date": "5/15",
+        "month": 5,
+        "day": 15,
+        "day_of_week": "토",
+        "event_name": "FAAB 한강 브릿지런",
+        "tags": [
+            "65km"
+        ],
+        "location": "구리 한강 시민공원",
+        "organizer": [
+            "파브코리아"
+        ],
+        "phone": "010-3526-9120",
+        "event_id": "42079",
+        "homepage": "http://www.mtrailrun.kr/",
+        "email": "navido@gmail.com",
+        "representative": "김준형",
+        "start_time": "08:00",
+        "region": "서울",
+        "venue_detail": "구리 한강 시민공원",
+        "registration_period": "2026년12월30일~2027년5월14일",
+        "description": "서울 한강을 가로 지르는 다리 전부를 두다리로 뛰어 건너는 특별한 경험!!대한민국의 대동맥 한강 위에 수많은 사연을 품고 서 있는 대교들,푸른 강물을 굽이 굽이 안고 뻗은 강변 주로, 하루 종일 '계절의 여왕' 5월의 정취를 마음껏 즐기며 달려 봅시다.새처럼 자유롭게 Free As A Bird, FAAB와 명품트레일런이 함께하는 서울 한강다리 20개 완주대회에 러너들을 초대합니다."
+    },
+    {
+        "year": "2027",
         "date": "5/16",
         "month": 5,
         "day": 16,
@@ -20951,6 +20949,34 @@
         "latitude": 36.772703,
         "longitude": 126.9840748,
         "map_address": "충남 아산시 신정로 616"
+    },
+    {
+        "year": "2027",
+        "date": "9/26",
+        "month": 9,
+        "day": 26,
+        "day_of_week": "일",
+        "event_name": "제20회 가평자라섬 전국 마라톤",
+        "tags": [
+            "하프",
+            "10km",
+            "5km"
+        ],
+        "location": "가평자라섬 행사장",
+        "organizer": [
+            "가평군체육회",
+            "세계일보"
+        ],
+        "phone": "02-2467-4488",
+        "event_id": "42078",
+        "homepage": "http://gprun.com/",
+        "email": "yck0423@hanmail.net",
+        "representative": "윤찬기",
+        "start_time": "08:30",
+        "region": "경기",
+        "venue_detail": "가평자라섬 행사장",
+        "registration_period": "2027년3월8일~2027년5월31일",
+        "description": "청청지역 가평군에서 제20회 기념으로 열리는 자라섬마라톤대회에 마라톤가족여러분을 초대합니다"
     },
     {
         "year": "2027",
